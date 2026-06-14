@@ -68,14 +68,49 @@ def test_fetch_failures_are_rendered_without_raw_api_message() -> None:
     assert "GitHub API error 404: Not Found" not in errors.value
 
 
-def _config() -> BotConfig:
+def test_issue_section_does_not_truncate_markdown_links() -> None:
+    issues = tuple(
+        _issue(
+            labels=(),
+            number=number,
+            title="Add stable error codes and clearer error categories for command failures",
+            repo="mod-manager-cli",
+            url=f"https://github.com/jneb802/mod-manager-cli/issues/{number}",
+        )
+        for number in range(1, 20)
+    )
+
+    board = render_board(issues, _config())
+    triage = next(field for field in board.fields if field.name == "Triage")
+
+    assert len(triage.value) <= EMBED_FIELD_VALUE_LIMIT
+    assert "https:/..." not in triage.value
+    assert triage.value.splitlines()[-1].startswith("- and ")
+
+
+def test_repos_field_lists_tracked_repos_without_open_issues() -> None:
+    config = _config(
+        repos=(
+            TrackedRepo("owner", "repo"),
+            TrackedRepo("owner", "empty-repo"),
+        )
+    )
+
+    board = render_board((_issue(labels=()),), config)
+    repos = next(field for field in board.fields if field.name == "Repos")
+
+    assert "repo: 1 open" in repos.value
+    assert "empty-repo: 0 open" in repos.value
+
+
+def _config(repos: tuple[TrackedRepo, ...] = (TrackedRepo("owner", "repo"),)) -> BotConfig:
     return BotConfig(
         discord_bot_token="discord-token",
         discord_guild_id=None,
         workboard_channel_id=None,
         github_token="github-token",
         github_api_version="2026-03-10",
-        repos=(TrackedRepo("owner", "repo"),),
+        repos=repos,
         include_pull_requests=False,
         title="Open Work",
         refresh_minutes=15,
@@ -88,13 +123,19 @@ def _config() -> BotConfig:
     )
 
 
-def _issue(labels: tuple[str, ...]) -> Issue:
+def _issue(
+    labels: tuple[str, ...],
+    number: int = 1,
+    title: str = "Fix the dashboard",
+    repo: str = "repo",
+    url: str = "https://github.com/owner/repo/issues/1",
+) -> Issue:
     now = datetime(2026, 6, 14, tzinfo=timezone.utc)
     return Issue(
-        repo="repo",
-        number=1,
-        title="Fix the dashboard",
-        url="https://github.com/owner/repo/issues/1",
+        repo=repo,
+        number=number,
+        title=title,
+        url=url,
         labels=labels,
         assignees=("ben",),
         created_at=now,
