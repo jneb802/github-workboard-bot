@@ -80,8 +80,13 @@ class WorkboardBot(commands.Bot):
         if not isinstance(channel, discord.abc.Messageable):
             raise RuntimeError("Saved workboard channel is not messageable.")
         board = await self.build_board()
-        message = await channel.fetch_message(record.message_id)  # type: ignore[attr-defined]
-        await message.edit(embed=_to_discord_embed(board), view=WorkboardView(self))
+        embed = _to_discord_embed(board)
+        try:
+            message = await channel.fetch_message(record.message_id)  # type: ignore[attr-defined]
+            await message.edit(embed=embed, view=WorkboardView(self))
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            LOGGER.warning("Saved dashboard message could not be refreshed; publishing a replacement.")
+            message = await channel.send(embed=embed, view=WorkboardView(self))
         self.state.save_dashboard(channel_id=message.channel.id, message_id=message.id)
         return message
 
