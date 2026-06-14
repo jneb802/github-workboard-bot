@@ -6,7 +6,7 @@ from typing import Any
 
 import aiohttp
 
-from .models import Issue, TrackedRepo
+from .models import Issue, IssueFetchFailure, IssueFetchResult, TrackedRepo
 
 
 class GitHubAPIError(RuntimeError):
@@ -29,10 +29,28 @@ class GitHubIssueClient:
         repos: tuple[TrackedRepo, ...],
         include_pull_requests: bool,
     ) -> tuple[Issue, ...]:
+        result = await self.fetch_open_issue_result(repos, include_pull_requests)
+        if result.failures:
+            failure_list = ", ".join(f"{failure.repo}: {failure.message}" for failure in result.failures)
+            raise GitHubAPIError(failure_list)
+        return result.issues
+
+    async def fetch_open_issue_result(
+        self,
+        repos: tuple[TrackedRepo, ...],
+        include_pull_requests: bool,
+    ) -> IssueFetchResult:
         issues: list[Issue] = []
+        failures: list[IssueFetchFailure] = []
         for repo in repos:
-            issues.extend(await self._fetch_repo_open_issues(repo, include_pull_requests))
-        return tuple(sorted(issues, key=lambda issue: issue.updated_at, reverse=True))
+            try:
+                issues.extend(await self._fetch_repo_open_issues(repo, include_pull_requests))
+            except GitHubAPIError as exc:
+                failures.append(IssueFetchFailure(repo=repo.full_name, message=str(exc)))
+        return IssueFetchResult(
+            issues=tuple(sorted(issues, key=lambda issue: issue.updated_at, reverse=True)),
+            failures=tuple(failures),
+        )
 
     async def _fetch_repo_open_issues(
         self,
@@ -118,4 +136,3 @@ def _format_http_timestamp(value: str) -> str:
         return parsedate_to_datetime(value).isoformat()
     except (TypeError, ValueError):
         return value
-

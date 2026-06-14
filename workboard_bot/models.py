@@ -37,3 +37,14 @@ class Issue:
     updated_at: datetime
     is_pull_request: bool = False
 
+
+@dataclass(frozen=True)
+class IssueFetchFailure:
+    repo: str
+    message: str
+
+
+@dataclass(frozen=True)
+class IssueFetchResult:
+    issues: tuple[Issue, ...]
+    failures: tuple[IssueFetchFailure, ...]

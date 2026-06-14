@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from workboard_bot.config import BotConfig, DEFAULT_STATUS_ORDER
-from workboard_bot.models import Issue, TrackedRepo
+from workboard_bot.models import Issue, IssueFetchFailure, TrackedRepo
 from workboard_bot.render import (
     EMBED_FIELD_LIMIT,
     EMBED_FIELD_VALUE_LIMIT,
@@ -52,6 +52,20 @@ def test_embed_limits_are_enforced() -> None:
     assert len(fitted.fields) <= EMBED_FIELD_LIMIT
     assert all(len(field.value) <= EMBED_FIELD_VALUE_LIMIT for field in fitted.fields)
     assert total <= EMBED_TOTAL_LIMIT
+
+
+def test_fetch_failures_are_rendered_without_raw_api_message() -> None:
+    board = render_board(
+        (_issue(labels=("status/doing",)),),
+        _config(),
+        failures=(IssueFetchFailure("owner/private-repo", "GitHub API error 404: Not Found"),),
+    )
+
+    errors = next(field for field in board.fields if field.name == "GitHub Fetch Errors")
+
+    assert "owner/private-repo" in errors.value
+    assert "token lacks repository access" in errors.value
+    assert "GitHub API error 404: Not Found" not in errors.value
 
 
 def _config() -> BotConfig:

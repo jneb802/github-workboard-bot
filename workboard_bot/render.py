@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from .config import BotConfig
-from .models import Issue
+from .models import Issue, IssueFetchFailure
 
 EMBED_TITLE_LIMIT = 256
 EMBED_DESCRIPTION_LIMIT = 4096
@@ -31,7 +31,12 @@ class RenderedBoard:
     footer: str
 
 
-def render_board(issues: tuple[Issue, ...], config: BotConfig, now: datetime | None = None) -> RenderedBoard:
+def render_board(
+    issues: tuple[Issue, ...],
+    config: BotConfig,
+    now: datetime | None = None,
+    failures: tuple[IssueFetchFailure, ...] = (),
+) -> RenderedBoard:
     generated_at = now or datetime.now(timezone.utc)
     statuses = _group_by_status(issues, config)
     repo_counts = Counter(issue.repo for issue in issues)
@@ -40,6 +45,8 @@ def render_board(issues: tuple[Issue, ...], config: BotConfig, now: datetime | N
     fields: list[RenderedField] = [
         RenderedField("Summary", _summary_value(len(issues), len(repo_counts), status_counts), inline=False)
     ]
+    if failures:
+        fields.append(RenderedField("GitHub Fetch Errors", _failure_lines(failures), inline=False))
 
     for status in config.status_order:
         section_issues = statuses.get(status, [])
@@ -153,6 +160,20 @@ def _issue_line(issue: Issue, config: BotConfig) -> str:
     updated_at = int(issue.updated_at.timestamp())
     title = _truncate(issue.title.replace("\n", " "), 72)
     return f"- [{issue.repo}#{issue.number}]({issue.url}) {priority} {title} ({assignees}, <t:{updated_at}:R>)"
+
+
+def _failure_lines(failures: tuple[IssueFetchFailure, ...]) -> str:
+    return "\n".join(f"- {failure.repo}: {_public_error_message(failure.message)}" for failure in failures)
+
+
+def _public_error_message(message: str) -> str:
+    if "404" in message:
+        return "not found or token lacks repository access"
+    if "401" in message:
+        return "GitHub token was rejected"
+    if "403" in message:
+        return "GitHub access denied or rate limited"
+    return _truncate(message, 160)
 
 
 def _repo_lines(

@@ -47,11 +47,11 @@ class WorkboardBot(commands.Bot):
         await super().close()
 
     async def build_board(self) -> RenderedBoard:
-        issues = await self.github.fetch_open_issues(
+        result = await self.github.fetch_open_issue_result(
             repos=self.config.repos,
             include_pull_requests=self.config.include_pull_requests,
         )
-        return render_board(issues, self.config, now=datetime.now(timezone.utc))
+        return render_board(result.issues, self.config, now=datetime.now(timezone.utc), failures=result.failures)
 
     async def publish_or_update(self, channel: discord.abc.Messageable, replace: bool = False) -> discord.Message:
         board = await self.build_board()
